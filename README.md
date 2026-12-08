@@ -42,6 +42,8 @@ To update the model, run:
 
 This automatically downloads the latest data, updates predictions, get exact population densities of events, runs the classifier to detect war activity, and updates all maps, charts, and animations.
 
+Daily estimates of the area of Ukraine assessed as controlled by Russia, along with summaries by period, are in `output-data/tracker/`.
+
 ## Classification of events
 
 All details on the procedure used to classify events are available in the above scripts. In brief, events are classified as war-related if they met the following thresholds:
