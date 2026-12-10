@@ -1,5 +1,5 @@
 date,cloud_cover_in_country,cloud_cover_in_east_of_country,fires_per_day,war_fires_per_day,fires_per_day_in_ukraine_held_area,war_fires_per_day_in_ukraine_held_area,fires_per_day_in_russia_held_area,war_fires_per_day_in_russia_held_area,fires_per_day_non_cloud_days_7dma,fires_per_day_7dma,war_fires_per_day_non_cloud_days_7dma,war_fires_per_day_7dma,fires_per_day_in_ukraine_held_area_non_cloud_days_7dma,fires_per_day_in_ukraine_held_area_7dma,war_fires_per_day_in_ukraine_held_area_non_cloud_days_7dma,war_fires_per_day_in_ukraine_held_area_7dma,fires_per_day_in_russia_held_area_non_cloud_days_7dma,fires_per_day_in_russia_held_area_7dma,war_fires_per_day_in_russia_held_area_non_cloud_days_7dma,war_fires_per_day_in_russia_held_area_7dma
-2026-12-10,0.753,0.743,0,0,0,0,0,0,0,1.2,0,0,0,0.4,0,0,0,0.8,0,0
+2026-12-10,0.727,0.708,0,0,0,0,0,0,0,1.2,0,0,0,0.4,0,0,0,0.8,0,0
 2026-12-09,0.835,0.885,0,0,0,0,0,0,0,2.1666666666666665,0,0,0,1.5,0,0,0,0.6666666666666666,0,0
 2026-12-08,0.929,0.916,1,0,1,0,0,0,0,2,0,0,0,1.4285714285714286,0,0,0,0.5714285714285714,0,0
 2026-12-07,0.871,0.801,5,0,1,0,4,0,NA,2,NA,0,NA,1.4285714285714286,NA,0,NA,0.5714285714285714,NA,0
