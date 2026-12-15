@@ -1,0 +1,100 @@
+name: Rebuild ISW map archives
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: update-isw-archives
+  cancel-in-progress: true
+
+jobs:
+  rebuild:
+    name: Rebuild map files for fire analysis
+    runs-on: the-economist-war-fire-model
+    container:
+      image: ghcr.io/theeconomist/the-economist-war-fire-model:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.github_token }}
+    steps:
+      - name: Ensure Git supports sparse checkout
+        shell: bash
+        run: |
+          git_version=$(git --version 2>/dev/null || true)
+          if [[ "$git_version" == 'git version '* ]] &&
+             printf '%s\n' 2.28 "${git_version#git version }" | sort -V -C; then
+            echo "$git_version"
+            exit 0
+          fi
+
+          # Fallback for runners using an older image.
+          git_prefix="$(mktemp -d)/git"
+          /opt/conda/bin/conda create --yes --prefix "$git_prefix" --override-channels -c conda-forge 'git>=2.28'
+          "$git_prefix/bin/git" --version
+          echo "$git_prefix/bin" >> "$GITHUB_PATH"
+
+      - name: Checkout repo
+        uses: actions/checkout@v5
+        with:
+          ref: master
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /scripts/aux_generate_shapefile_archives.R
+            /source-data/ISW_historical/
+
+      - name: Verify repository checkout
+        shell: bash
+        run: |
+          if [ ! -d "$GITHUB_WORKSPACE/.git" ]; then
+            echo 'Checkout downloaded files without a Git repository.' >&2
+            exit 1
+          fi
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD
+
+      - name: Checkout ISW shapefiles
+        uses: actions/checkout@v5
+        with:
+          repository: TheEconomist/ukraine-war-data
+          path: _isw-source
+          token: ${{ secrets.UKRAINE_WAR_DATA_TOKEN }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /output-data/ISW-shapefiles/
+
+      - name: Rebuild ISW map archives
+        shell: bash
+        run: |
+          . /opt/conda/etc/profile.d/conda.sh
+          conda activate base
+          Rscript scripts/aux_generate_shapefile_archives.R
+        env:
+          ISW_SHAPEFILES_DIR: _isw-source/output-data/ISW-shapefiles
+
+      - name: Commit changes
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+
+          git add -- source-data/ISW_historical
+          if git diff --cached --quiet; then
+            echo "No ISW archive changes."
+            exit 0
+          fi
+
+          git commit -m "Update ISW historical archives"
+          git pull --rebase origin master
+          git push origin HEAD:master
+
+      - name: Report failure
+        if: failure()
+        run: |
+          curl -X POST -H "Content-type: application/json" --data '{ "channel":"${{ secrets.SLACK_CHANNEL }}", "text":":x: <@UTBFTA7Q9> <@U02N72XERFW> The Economist War Fire Model failed to rebuild the ISW map archives. Please check the logs: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}", "unfurl_links": false }' ${{ secrets.SLACK_WEBHOOK }}

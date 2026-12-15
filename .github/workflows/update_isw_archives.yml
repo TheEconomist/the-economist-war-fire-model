@@ -1,68 +1,31 @@
-name: Update ISW archives and tracker CSVs
+name: Sync ISW tracker CSVs
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 7 * * 1"
-    - cron: "0 7 * * 0,2-6"
+    - cron: "0 7 * * *"
 
 permissions:
   contents: write
-  packages: read
 
 concurrency:
-  group: update-isw-archives
+  group: sync-isw-tracker-csvs
   cancel-in-progress: true
 
 jobs:
-  run:
-    name: Update ISW data
-    runs-on: the-economist-war-fire-model
-    env:
-      REFRESH_ISW_ARCHIVES: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '0 7 * * 1' }}
-    container:
-      image: ghcr.io/theeconomist/the-economist-war-fire-model:latest
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.github_token }}
+  sync:
+    name: Copy tracker CSVs
+    runs-on: ubuntu-latest
     steps:
-      - name: Ensure Git supports sparse checkout
-        shell: bash
-        run: |
-          git_version=$(git --version 2>/dev/null || true)
-          if [[ "$git_version" == 'git version '* ]] &&
-             printf '%s\n' 2.28 "${git_version#git version }" | sort -V -C; then
-            echo "$git_version"
-            exit 0
-          fi
-
-          # Fallback for runners using an older image.
-          git_prefix="$(mktemp -d)/git"
-          /opt/conda/bin/conda create --yes --prefix "$git_prefix" --override-channels -c conda-forge 'git>=2.28'
-          "$git_prefix/bin/git" --version
-          echo "$git_prefix/bin" >> "$GITHUB_PATH"
-
       - name: Checkout repo
         uses: actions/checkout@v5
         with:
+          ref: master
           fetch-depth: 2
-          clean: true
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /.gitattributes
             /output-data/tracker/
-            ${{ env.REFRESH_ISW_ARCHIVES == 'true' && '/scripts/aux_generate_shapefile_archives.R' || '' }}
-            ${{ env.REFRESH_ISW_ARCHIVES == 'true' && '/source-data/ISW_historical/' || '' }}
-
-      - name: Verify repository checkout
-        shell: bash
-        run: |
-          if [ ! -d "$GITHUB_WORKSPACE/.git" ]; then
-            echo 'Checkout downloaded files without a Git repository.' >&2
-            exit 1
-          fi
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD
 
       - name: Check ISW source credentials
         run: |
@@ -86,7 +49,6 @@ jobs:
             /output-data/tracker/area_assessed_as_controlled_by_russia.csv
             /output-data/tracker/area_assessed_as_controlled_by_russia_km2.csv
             /output-data/tracker/area_assessed_as_controlled_by_russia_summary.csv
-            ${{ env.REFRESH_ISW_ARCHIVES == 'true' && '/output-data/ISW-shapefiles/' || '' }}
 
       - name: Refresh territorial control CSVs
         shell: bash
@@ -111,35 +73,23 @@ jobs:
             cp "$source_dir/$file" "$target_dir/$file"
           done
 
-      - name: Refresh ISW archives
-        if: env.REFRESH_ISW_ARCHIVES == 'true'
-        run: |
-          . /opt/conda/etc/profile.d/conda.sh && conda activate base
-          Rscript scripts/aux_generate_shapefile_archives.R
-        shell: bash
-        env:
-          ISW_SHAPEFILES_DIR: _isw-source/output-data/ISW-shapefiles
-
       - name: Commit changes
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
 
           git add -- output-data/tracker
-          if [ "$REFRESH_ISW_ARCHIVES" = true ]; then
-            git add -- source-data/ISW_historical
-          fi
 
           if git diff --cached --quiet; then
-            echo "No ISW data changes."
+            echo "No ISW tracker CSV changes."
             exit 0
           fi
 
-          git commit -m "Update ISW data"
+          git commit -m "Sync ISW tracker CSVs"
           git pull --rebase origin master
           git push origin HEAD:master
 
       - name: Report failure
         if: failure()
         run: |
-          curl -X POST -H "Content-type: application/json" --data '{ "channel":"${{ secrets.SLACK_CHANNEL }}", "text":":x: <@UTBFTA7Q9> <@U02N72XERFW> The Economist War Fire Model failed to update ISW data. Please check the logs: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}", "unfurl_links": false }' ${{ secrets.SLACK_WEBHOOK }}
+          curl -X POST -H "Content-type: application/json" --data '{ "channel":"${{ secrets.SLACK_CHANNEL }}", "text":":x: <@UTBFTA7Q9> <@U02N72XERFW> The Economist War Fire Model failed to sync ISW tracker CSVs. Please check the logs: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}", "unfurl_links": false }' ${{ secrets.SLACK_WEBHOOK }}
