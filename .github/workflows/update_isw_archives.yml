@@ -26,6 +26,22 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.github_token }}
     steps:
+      - name: Ensure Git supports sparse checkout
+        shell: bash
+        run: |
+          git_version=$(git --version 2>/dev/null || true)
+          if [[ "$git_version" == 'git version '* ]] &&
+             printf '%s\n' 2.28 "${git_version#git version }" | sort -V -C; then
+            echo "$git_version"
+            exit 0
+          fi
+
+          # Fallback for runners using an older image.
+          git_prefix="$(mktemp -d)/git"
+          /opt/conda/bin/conda create --yes --prefix "$git_prefix" --override-channels -c conda-forge 'git>=2.28'
+          "$git_prefix/bin/git" --version
+          echo "$git_prefix/bin" >> "$GITHUB_PATH"
+
       - name: Checkout repo
         uses: actions/checkout@v5
         with:
@@ -37,6 +53,16 @@ jobs:
             /output-data/tracker/
             ${{ env.REFRESH_ISW_ARCHIVES == 'true' && '/scripts/aux_generate_shapefile_archives.R' || '' }}
             ${{ env.REFRESH_ISW_ARCHIVES == 'true' && '/source-data/ISW_historical/' || '' }}
+
+      - name: Verify repository checkout
+        shell: bash
+        run: |
+          if [ ! -d "$GITHUB_WORKSPACE/.git" ]; then
+            echo 'Checkout downloaded files without a Git repository.' >&2
+            exit 1
+          fi
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD
 
       - name: Check ISW source credentials
         run: |
@@ -96,7 +122,6 @@ jobs:
 
       - name: Commit changes
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
 
